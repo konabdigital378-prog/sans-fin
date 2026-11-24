@@ -1,0 +1,373 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isHexColor(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidNeeds(n) {
+      return n is map
+        && n.keys().hasAll(['hunger', 'thirst', 'sleep', 'hygiene', 'happiness', 'health', 'energy'])
+        && n.keys().hasOnly(['hunger', 'thirst', 'sleep', 'hygiene', 'happiness', 'health', 'energy'])
+        && n.hunger is number && n.hunger >= 0 && n.hunger <= 100
+        && n.thirst is number && n.thirst >= 0 && n.thirst <= 100
+        && n.sleep is number && n.sleep >= 0 && n.sleep <= 100
+        && n.hygiene is number && n.hygiene >= 0 && n.hygiene <= 100
+        && n.happiness is number && n.happiness >= 0 && n.happiness <= 100
+        && n.health is number && n.health >= 5 && n.health <= 100
+        && n.energy is number && n.energy >= 0 && n.energy <= 100;
+    }
+
+    function isValidCharacter(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'name', 'gender', 'faceStyle', 'hairStyle', 'outfitStyle',
+          'skinColor', 'hairColor', 'outfitColor', 'eyeColor', 'ageYears', 'agingSpeed',
+          'x', 'y', 'z', 'yaw', 'money', 'bankSavings', 'educationLevel', 'businessLevel',
+          'investments', 'needs', 'inventory', 'properties', 'vehicles', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'name', 'gender', 'faceStyle', 'hairStyle', 'outfitStyle',
+          'skinColor', 'hairColor', 'outfitColor', 'eyeColor', 'ageYears', 'agingSpeed',
+          'x', 'y', 'z', 'yaw', 'money', 'bankSavings', 'educationLevel', 'jobId',
+          'businessName', 'businessLevel', 'investments', 'needs', 'inventory',
+          'properties', 'vehicles', 'drivingVehicleId', 'spouseUid', 'spouseName',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 32
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 28
+        && data.gender in ['feminine', 'masculine', 'neutral']
+        && data.faceStyle is int && data.faceStyle >= 0 && data.faceStyle <= 4
+        && data.hairStyle in ['fade', 'curly', 'short', 'wavy', 'dreads', 'long']
+        && data.outfitStyle in ['varsity', 'tshirt', 'hoodie', 'suit', 'jersey']
+        && isHexColor(data.skinColor)
+        && isHexColor(data.hairColor)
+        && isHexColor(data.outfitColor)
+        && isHexColor(data.eyeColor)
+        && data.ageYears is number && data.ageYears >= 0 && data.ageYears <= 10000
+        && data.agingSpeed in ['paused', 'slow', 'normal', 'fast', 'ultra']
+        && data.x is number && data.x >= -100 && data.x <= 100
+        && data.y is number && data.y >= 0 && data.y <= 30
+        && data.z is number && data.z >= -100 && data.z <= 100
+        && data.yaw is number && data.yaw >= -20 && data.yaw <= 20
+        && data.money is number && data.money >= 0 && data.money <= 1000000000
+        && data.bankSavings is number && data.bankSavings >= 0 && data.bankSavings <= 1000000000
+        && data.educationLevel is int && data.educationLevel >= 0 && data.educationLevel <= 10
+        && data.businessLevel is int && data.businessLevel >= 0 && data.businessLevel <= 100
+        && data.investments is number && data.investments >= 0 && data.investments <= 1000000000
+        && isValidNeeds(data.needs)
+        && data.inventory is list && data.inventory.size() <= 30
+        && (data.inventory.size() == 0 || data.inventory[0] is map)
+        && data.properties is list && data.properties.size() <= 15
+        && (data.properties.size() == 0 || (data.properties[0] is string && data.properties[0].size() <= 60))
+        && data.vehicles is list && data.vehicles.size() <= 10
+        && (data.vehicles.size() == 0 || (data.vehicles[0] is string && data.vehicles[0].size() <= 40))
+        && isOptionalString(data, 'jobId', 40)
+        && isOptionalString(data, 'businessName', 36)
+        && isOptionalString(data, 'drivingVehicleId', 40)
+        && isOptionalString(data, 'spouseUid', 128)
+        && isOptionalString(data, 'spouseName', 28)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['uid', 'type', 'amount', 'description', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'type', 'amount', 'description', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.type in ['salary', 'purchase', 'investment', 'business', 'gift']
+        && data.amount is number && data.amount >= -100000000 && data.amount <= 100000000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRelationship(data) {
+      return data.keys().hasAll(['uid', 'targetUid', 'targetName', 'status', 'affection', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'targetUid', 'targetName', 'status', 'affection', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidId(data.targetUid)
+        && data.targetUid != request.auth.uid
+        && data.targetName is string && data.targetName.size() >= 2 && data.targetName.size() <= 28
+        && data.status in ['acquaintance', 'friend', 'romance', 'married']
+        && data.affection is int && data.affection >= 0 && data.affection <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChild(data) {
+      return data.keys().hasAll(['uid', 'name', 'ageYears', 'skinColor', 'hairColor', 'outfitColor', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'partnerUid', 'name', 'ageYears', 'skinColor', 'hairColor', 'outfitColor', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isOptionalString(data, 'partnerUid', 128)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 24
+        && data.ageYears is number && data.ageYears >= 0 && data.ageYears <= 10000
+        && isHexColor(data.skinColor)
+        && isHexColor(data.hairColor)
+        && isHexColor(data.outfitColor)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPresence(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'name', 'gender', 'faceStyle', 'hairStyle', 'outfitStyle',
+          'skinColor', 'hairColor', 'outfitColor', 'eyeColor', 'ageYears',
+          'x', 'y', 'z', 'yaw', 'speed', 'isJumping', 'isOnline', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'name', 'gender', 'faceStyle', 'hairStyle', 'outfitStyle',
+          'skinColor', 'hairColor', 'outfitColor', 'eyeColor', 'ageYears',
+          'x', 'y', 'z', 'yaw', 'speed', 'isJumping', 'drivingVehicleId', 'isOnline',
+          'lastMessage', 'lastMessageAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 32
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 28
+        && data.gender in ['feminine', 'masculine', 'neutral']
+        && data.faceStyle is int && data.faceStyle >= 0 && data.faceStyle <= 4
+        && data.hairStyle in ['fade', 'curly', 'short', 'wavy', 'dreads', 'long']
+        && data.outfitStyle in ['varsity', 'tshirt', 'hoodie', 'suit', 'jersey']
+        && isHexColor(data.skinColor)
+        && isHexColor(data.hairColor)
+        && isHexColor(data.outfitColor)
+        && isHexColor(data.eyeColor)
+        && data.ageYears is number && data.ageYears >= 0 && data.ageYears <= 10000
+        && data.x is number && data.x >= -100 && data.x <= 100
+        && data.y is number && data.y >= 0 && data.y <= 30
+        && data.z is number && data.z >= -100 && data.z <= 100
+        && data.yaw is number && data.yaw >= -20 && data.yaw <= 20
+        && data.speed is number && data.speed >= 0 && data.speed <= 35
+        && data.isJumping is bool
+        && data.isOnline is bool
+        && isOptionalString(data, 'drivingVehicleId', 40)
+        && isOptionalString(data, 'lastMessage', 240)
+        && (!('lastMessageAt' in data) || data.lastMessageAt == null || data.lastMessageAt is number)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['uid', 'senderName', 'channel', 'message', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'senderName', 'channel', 'message', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 28
+        && data.channel == 'global'
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 240
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSocialInvite(data) {
+      return data.keys().hasAll(['fromUid', 'toUid', 'fromName', 'toName', 'kind', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'toName', 'kind', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.fromName is string && data.fromName.size() >= 2 && data.fromName.size() <= 28
+        && data.toName is string && data.toName.size() >= 2 && data.toName.size() <= 28
+        && data.kind in ['friend', 'romance', 'marry']
+        && data.status in ['pending', 'accepted', 'declined', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private Character Profile & Economy
+    match /characters/{uid} {
+      allow get: if isOwner(uid) && isValidId(uid);
+      allow list: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+      allow create: if isOwner(uid)
+        && isValidId(uid)
+        && isValidCharacter(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(uid)
+        && isValidId(uid)
+        && isValidCharacter(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Position, age, aging speed, needs, active outfit/vehicle sync
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'x', 'y', 'z', 'yaw', 'ageYears', 'agingSpeed', 'needs',
+            'outfitColor', 'drivingVehicleId', 'updatedAt'
+          ]) ||
+          // Action: Activity, work, education, shop, bank, business, or family update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'money', 'bankSavings', 'educationLevel', 'jobId', 'businessName',
+            'businessLevel', 'investments', 'needs', 'inventory', 'properties',
+            'vehicles', 'drivingVehicleId', 'outfitColor', 'spouseUid', 'spouseName',
+            'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      match /transactions/{txId} {
+        allow get: if isOwner(uid) && isValidId(uid) && isValidId(txId)
+          && exists(/databases/$(database)/documents/characters/$(uid));
+        allow list: if isVerifiedUser() && request.auth.uid == uid && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid)
+          && isValidId(uid)
+          && isValidId(txId)
+          && isValidTransaction(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/characters/$(uid));
+        allow update, delete: if false;
+      }
+
+      match /relationships/{targetUid} {
+        allow get: if isOwner(uid) && isValidId(uid) && isValidId(targetUid)
+          && exists(/databases/$(database)/documents/characters/$(uid));
+        allow list: if isVerifiedUser() && request.auth.uid == uid && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid)
+          && isValidId(uid)
+          && isValidId(targetUid)
+          && isValidRelationship(incoming())
+          && incoming().targetUid == targetUid
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/characters/$(uid));
+        allow update: if isOwner(uid)
+          && isValidId(uid)
+          && isValidId(targetUid)
+          && isValidRelationship(incoming())
+          && incoming().uid == existing().uid
+          && incoming().targetUid == existing().targetUid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['targetName', 'status', 'affection', 'updatedAt'])
+          && exists(/databases/$(database)/documents/characters/$(uid));
+        allow delete: if false;
+      }
+
+      match /children/{childId} {
+        allow get: if isOwner(uid) && isValidId(uid) && isValidId(childId)
+          && exists(/databases/$(database)/documents/characters/$(uid));
+        allow list: if isVerifiedUser() && request.auth.uid == uid && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid)
+          && isValidId(uid)
+          && isValidId(childId)
+          && isValidChild(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/characters/$(uid));
+        allow update: if isOwner(uid)
+          && isValidId(uid)
+          && isValidId(childId)
+          && isValidChild(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().ageYears >= existing().ageYears
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ageYears', 'updatedAt'])
+          && exists(/databases/$(database)/documents/characters/$(uid));
+        allow delete: if false;
+      }
+    }
+
+    // 2. Public Multiplayer City Presence (No PII)
+    match /presence/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid);
+      allow list: if isVerifiedUser() && resource.data.isOnline == true;
+      allow create: if isOwner(uid)
+        && isValidId(uid)
+        && isValidPresence(incoming())
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/characters/$(uid));
+      allow update: if isOwner(uid)
+        && isValidId(uid)
+        && isValidPresence(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'x', 'y', 'z', 'yaw', 'speed', 'isJumping', 'ageYears',
+          'outfitColor', 'drivingVehicleId', 'isOnline', 'lastMessage',
+          'lastMessageAt', 'updatedAt'
+        ]);
+      allow delete: if isOwner(uid) && isValidId(uid);
+    }
+
+    // 3. Global Multiplayer Chat
+    match /chatMessages/{messageId} {
+      allow get: if isVerifiedUser() && isValidId(messageId);
+      allow list: if isVerifiedUser() && resource.data.channel == 'global';
+      allow create: if isVerifiedUser()
+        && isValidId(messageId)
+        && isValidChatMessage(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/characters/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    // 4. Peer-to-Peer Multiplayer Social Invites
+    match /socialInvites/{inviteId} {
+      allow get: if isVerifiedUser()
+        && isValidId(inviteId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidSocialInvite(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/presence/$(incoming().toUid));
+      allow update: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidSocialInvite(incoming())
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().fromName == existing().fromName
+        && incoming().toName == existing().toName
+        && incoming().kind == existing().kind
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (existing().status == 'pending' && request.auth.uid == existing().toUid && (incoming().status == 'accepted' || incoming().status == 'declined')) ||
+          (existing().status == 'accepted' && request.auth.uid == existing().fromUid && incoming().status == 'completed')
+        );
+      allow delete: if false;
+    }
+  }
+}

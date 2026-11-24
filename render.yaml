@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: une-vie-sans-fin-multiplayer
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build
+    startCommand: node server.ts
+    healthCheckPath: /api/health
+    disk:
+      name: eternal-life-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /var/data/eternal_life.db
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false

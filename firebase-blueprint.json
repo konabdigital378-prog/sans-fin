@@ -1,0 +1,519 @@
+{
+  "entities": {
+    "Character": {
+      "title": "Character",
+      "description": "Persistent player character state, life stage, economy, needs, inventory, properties, and vehicles in UNE VIE SANS FIN.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 28
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["feminine", "masculine", "neutral"]
+        },
+        "faceStyle": {
+          "type": "integer"
+        },
+        "hairStyle": {
+          "type": "string",
+          "enum": ["fade", "curly", "short", "wavy", "dreads", "long"]
+        },
+        "outfitStyle": {
+          "type": "string",
+          "enum": ["varsity", "tshirt", "hoodie", "suit", "jersey"]
+        },
+        "skinColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "hairColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "outfitColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "eyeColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "ageYears": {
+          "type": "number"
+        },
+        "agingSpeed": {
+          "type": "string",
+          "enum": ["paused", "slow", "normal", "fast", "ultra"]
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        },
+        "yaw": {
+          "type": "number"
+        },
+        "money": {
+          "type": "number"
+        },
+        "bankSavings": {
+          "type": "number"
+        },
+        "educationLevel": {
+          "type": "integer"
+        },
+        "jobId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "businessName": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "businessLevel": {
+          "type": "integer"
+        },
+        "investments": {
+          "type": "number"
+        },
+        "needs": {
+          "type": "object"
+        },
+        "inventory": {
+          "type": "array"
+        },
+        "properties": {
+          "type": "array"
+        },
+        "vehicles": {
+          "type": "array"
+        },
+        "drivingVehicleId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "spouseUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "spouseName": {
+          "type": "string",
+          "maxLength": 28
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "name",
+        "gender",
+        "faceStyle",
+        "hairStyle",
+        "outfitStyle",
+        "skinColor",
+        "hairColor",
+        "outfitColor",
+        "eyeColor",
+        "ageYears",
+        "agingSpeed",
+        "x",
+        "y",
+        "z",
+        "yaw",
+        "money",
+        "bankSavings",
+        "educationLevel",
+        "businessLevel",
+        "investments",
+        "needs",
+        "inventory",
+        "properties",
+        "vehicles",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Player wallet ledger entry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["salary", "purchase", "investment", "business", "gift"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "type", "amount", "description", "createdAt"]
+    },
+    "Relationship": {
+      "title": "Relationship",
+      "description": "Social relationship status and affection stored under a player's character.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 28
+        },
+        "status": {
+          "type": "string",
+          "enum": ["acquaintance", "friend", "romance", "married"]
+        },
+        "affection": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "targetUid", "targetName", "status", "affection", "updatedAt"]
+    },
+    "Child": {
+      "title": "Child",
+      "description": "Growing child record belonging to a player.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partnerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "ageYears": {
+          "type": "number"
+        },
+        "skinColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "hairColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "outfitColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "ageYears", "skinColor", "hairColor", "outfitColor", "createdAt", "updatedAt"]
+    },
+    "PlayerPresence": {
+      "title": "PlayerPresence",
+      "description": "Public multiplayer city avatar state (no PII) synced in real time via Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 28
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["feminine", "masculine", "neutral"]
+        },
+        "faceStyle": {
+          "type": "integer"
+        },
+        "hairStyle": {
+          "type": "string",
+          "enum": ["fade", "curly", "short", "wavy", "dreads", "long"]
+        },
+        "outfitStyle": {
+          "type": "string",
+          "enum": ["varsity", "tshirt", "hoodie", "suit", "jersey"]
+        },
+        "skinColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "hairColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "outfitColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "eyeColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "ageYears": {
+          "type": "number"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        },
+        "yaw": {
+          "type": "number"
+        },
+        "speed": {
+          "type": "number"
+        },
+        "isJumping": {
+          "type": "boolean"
+        },
+        "drivingVehicleId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "lastMessage": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "lastMessageAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "name",
+        "gender",
+        "faceStyle",
+        "hairStyle",
+        "outfitStyle",
+        "skinColor",
+        "hairColor",
+        "outfitColor",
+        "eyeColor",
+        "ageYears",
+        "x",
+        "y",
+        "z",
+        "yaw",
+        "speed",
+        "isJumping",
+        "isOnline",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Global multiplayer city chat message.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 28
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["global"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "senderName", "channel", "message", "createdAt"]
+    },
+    "SocialInvite": {
+      "title": "SocialInvite",
+      "description": "Friend, romance, or marriage invitation between two players.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 28
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 28
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["friend", "romance", "marry"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined", "completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["fromUid", "toUid", "fromName", "toName", "kind", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/characters/{uid}": {
+      "schema": { "$ref": "#/entities/Character" },
+      "description": "Private character profile, stats, wallet, needs, inventory, properties, and vehicles owned exclusively by uid."
+    },
+    "/characters/{uid}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Owner-only wallet transaction history."
+    },
+    "/characters/{uid}/relationships/{targetUid}": {
+      "schema": { "$ref": "#/entities/Relationship" },
+      "description": "Owner-only mutual relationship status records."
+    },
+    "/characters/{uid}/children/{childId}": {
+      "schema": { "$ref": "#/entities/Child" },
+      "description": "Owner-only growing children records."
+    },
+    "/presence/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerPresence" },
+      "description": "Public city presence for real-time 3D multiplayer movement, appearance, and speech bubbles."
+    },
+    "/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Shared global multiplayer chat feed."
+    },
+    "/socialInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/SocialInvite" },
+      "description": "Peer-to-peer multiplayer social invitations (friend, romance, marriage)."
+    }
+  }
+}
