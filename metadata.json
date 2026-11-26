@@ -1,6 +1,6 @@
 {
   "name": "UNE VIE SANS FIN",
-  "description": "Jeu vidéo 3D multijoueur de simulation de vie éternelle sur navigateur : naissez bébé, grandissez à travers tous les âges sans jamais mourir, explorez une ville vivante, travaillez, fondez une famille et jouez en ligne.",
-  "requestFramePermissions": [],
+  "description": "Simulation de vie 3D multijoueur dans une ville africaine réaliste : économie en FCFA, marché, maquis, mosquée, église, CSPS, motos, cycle de vie complet avec mode Mortel (héritage) ou Vie Éternelle, appels WebRTC et partage de localisation.",
+  "requestFramePermissions": ["microphone", "camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

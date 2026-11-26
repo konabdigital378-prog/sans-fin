@@ -40,7 +40,21 @@ service cloud.firestore {
       return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
     }
 
-    function isValidNeeds(n) {
+    function isValidIllness(data) {
+      return !('illness' in data)
+        || data.illness == null
+        || (
+          data.illness is map
+          && data.illness.keys().hasAll(['id', 'name', 'severity', 'diagnosedAt'])
+          && data.illness.keys().hasOnly(['id', 'name', 'severity', 'diagnosedAt'])
+          && data.illness.id in ['malaria', 'typhoid', 'harmattan_flu']
+          && data.illness.name is string && data.illness.name.size() >= 2 && data.illness.name.size() <= 40
+          && data.illness.severity is int && data.illness.severity >= 1 && data.illness.severity <= 3
+          && data.illness.diagnosedAt is number
+        );
+    }
+
+    function isValidNeeds(n, isMortal) {
       return n is map
         && n.keys().hasAll(['hunger', 'thirst', 'sleep', 'hygiene', 'happiness', 'health', 'energy'])
         && n.keys().hasOnly(['hunger', 'thirst', 'sleep', 'hygiene', 'happiness', 'health', 'energy'])
@@ -49,7 +63,7 @@ service cloud.firestore {
         && n.sleep is number && n.sleep >= 0 && n.sleep <= 100
         && n.hygiene is number && n.hygiene >= 0 && n.hygiene <= 100
         && n.happiness is number && n.happiness >= 0 && n.happiness <= 100
-        && n.health is number && n.health >= 5 && n.health <= 100
+        && n.health is number && n.health >= (isMortal ? 0 : 5) && n.health <= 100
         && n.energy is number && n.energy >= 0 && n.energy <= 100;
     }
 
@@ -61,7 +75,10 @@ service cloud.firestore {
           'investments', 'needs', 'inventory', 'properties', 'vehicles', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'uid', 'username', 'name', 'gender', 'faceStyle', 'hairStyle', 'outfitStyle',
+          'uid', 'username', 'name', 'familyName', 'originNeighborhood', 'lifeMode',
+          'schoolType', 'housingType', 'illness', 'generation', 'isDeceased', 'deathReason',
+          'poseAction', 'photoUrl', 'shoeColor', 'shoeStyle',
+          'gender', 'faceStyle', 'hairStyle', 'outfitStyle',
           'skinColor', 'hairColor', 'outfitColor', 'eyeColor', 'ageYears', 'agingSpeed',
           'x', 'y', 'z', 'yaw', 'money', 'bankSavings', 'educationLevel', 'jobId',
           'businessName', 'businessLevel', 'investments', 'needs', 'inventory',
@@ -72,31 +89,44 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && data.username is string && data.username.size() >= 2 && data.username.size() <= 32
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 28
+        && isOptionalString(data, 'familyName', 28)
+        && isOptionalString(data, 'originNeighborhood', 48)
+        && (!('lifeMode' in data) || data.lifeMode in ['mortal', 'eternal'])
+        && (!('schoolType' in data) || data.schoolType in ['none', 'public', 'private'])
+        && (!('housingType' in data) || data.housingType in ['banco', 'dur'])
+        && isValidIllness(data)
+        && (!('generation' in data) || (data.generation is int && data.generation >= 1 && data.generation <= 1000))
+        && (!('isDeceased' in data) || data.isDeceased is bool)
+        && isOptionalString(data, 'deathReason', 120)
+        && (!('poseAction' in data) || data.poseAction in ['auto', 'sit', 'dance', 'work', 'dine'])
+        && isOptionalString(data, 'photoUrl', 38000)
+        && (!('shoeColor' in data) || data.shoeColor == null || isHexColor(data.shoeColor))
+        && (!('shoeStyle' in data) || data.shoeStyle == null || data.shoeStyle in ['sneakers', 'loafers', 'sandals', 'boots'])
         && data.gender in ['feminine', 'masculine', 'neutral']
         && data.faceStyle is int && data.faceStyle >= 0 && data.faceStyle <= 4
         && data.hairStyle in ['fade', 'curly', 'short', 'wavy', 'dreads', 'long']
-        && data.outfitStyle in ['varsity', 'tshirt', 'hoodie', 'suit', 'jersey']
+        && data.outfitStyle in ['boubou', 'pagne', 'wax', 'tshirt', 'suit', 'varsity', 'hoodie', 'jersey']
         && isHexColor(data.skinColor)
         && isHexColor(data.hairColor)
         && isHexColor(data.outfitColor)
         && isHexColor(data.eyeColor)
         && data.ageYears is number && data.ageYears >= 0 && data.ageYears <= 10000
         && data.agingSpeed in ['paused', 'slow', 'normal', 'fast', 'ultra']
-        && data.x is number && data.x >= -100 && data.x <= 100
-        && data.y is number && data.y >= 0 && data.y <= 30
-        && data.z is number && data.z >= -100 && data.z <= 100
+        && data.x is number && data.x >= -400 && data.x <= 400
+        && data.y is number && data.y >= 0 && data.y <= 80
+        && data.z is number && data.z >= -400 && data.z <= 400
         && data.yaw is number && data.yaw >= -20 && data.yaw <= 20
         && data.money is number && data.money >= 0 && data.money <= 1000000000
         && data.bankSavings is number && data.bankSavings >= 0 && data.bankSavings <= 1000000000
         && data.educationLevel is int && data.educationLevel >= 0 && data.educationLevel <= 10
         && data.businessLevel is int && data.businessLevel >= 0 && data.businessLevel <= 100
         && data.investments is number && data.investments >= 0 && data.investments <= 1000000000
-        && isValidNeeds(data.needs)
-        && data.inventory is list && data.inventory.size() <= 30
+        && isValidNeeds(data.needs, ('lifeMode' in data && data.lifeMode == 'mortal'))
+        && data.inventory is list && data.inventory.size() <= 45
         && (data.inventory.size() == 0 || data.inventory[0] is map)
         && data.properties is list && data.properties.size() <= 15
         && (data.properties.size() == 0 || (data.properties[0] is string && data.properties[0].size() <= 60))
-        && data.vehicles is list && data.vehicles.size() <= 10
+        && data.vehicles is list && data.vehicles.size() <= 16
         && (data.vehicles.size() == 0 || (data.vehicles[0] is string && data.vehicles[0].size() <= 40))
         && isOptionalString(data, 'jobId', 40)
         && isOptionalString(data, 'businessName', 36)
@@ -155,7 +185,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'username', 'name', 'gender', 'faceStyle', 'hairStyle', 'outfitStyle',
           'skinColor', 'hairColor', 'outfitColor', 'eyeColor', 'ageYears',
-          'x', 'y', 'z', 'yaw', 'speed', 'isJumping', 'drivingVehicleId', 'isOnline',
+          'photoUrl', 'shoeColor', 'shoeStyle',
+          'x', 'y', 'z', 'yaw', 'speed', 'isJumping', 'poseAction', 'drivingVehicleId', 'isOnline',
           'lastMessage', 'lastMessageAt', 'updatedAt'
         ])
         && isValidId(data.uid)
@@ -165,18 +196,22 @@ service cloud.firestore {
         && data.gender in ['feminine', 'masculine', 'neutral']
         && data.faceStyle is int && data.faceStyle >= 0 && data.faceStyle <= 4
         && data.hairStyle in ['fade', 'curly', 'short', 'wavy', 'dreads', 'long']
-        && data.outfitStyle in ['varsity', 'tshirt', 'hoodie', 'suit', 'jersey']
+        && data.outfitStyle in ['boubou', 'pagne', 'wax', 'tshirt', 'suit', 'varsity', 'hoodie', 'jersey']
         && isHexColor(data.skinColor)
         && isHexColor(data.hairColor)
         && isHexColor(data.outfitColor)
         && isHexColor(data.eyeColor)
         && data.ageYears is number && data.ageYears >= 0 && data.ageYears <= 10000
-        && data.x is number && data.x >= -100 && data.x <= 100
-        && data.y is number && data.y >= 0 && data.y <= 30
-        && data.z is number && data.z >= -100 && data.z <= 100
+        && isOptionalString(data, 'photoUrl', 38000)
+        && (!('shoeColor' in data) || data.shoeColor == null || isHexColor(data.shoeColor))
+        && (!('shoeStyle' in data) || data.shoeStyle == null || data.shoeStyle in ['sneakers', 'loafers', 'sandals', 'boots'])
+        && data.x is number && data.x >= -400 && data.x <= 400
+        && data.y is number && data.y >= 0 && data.y <= 80
+        && data.z is number && data.z >= -400 && data.z <= 400
         && data.yaw is number && data.yaw >= -20 && data.yaw <= 20
-        && data.speed is number && data.speed >= 0 && data.speed <= 35
+        && data.speed is number && data.speed >= 0 && data.speed <= 85
         && data.isJumping is bool
+        && (!('poseAction' in data) || data.poseAction in ['auto', 'sit', 'dance', 'work', 'dine'])
         && data.isOnline is bool
         && isOptionalString(data, 'drivingVehicleId', 40)
         && isOptionalString(data, 'lastMessage', 240)
@@ -195,6 +230,56 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidPrivateMessage(data) {
+      return data.keys().hasAll(['fromUid', 'toUid', 'fromName', 'message', 'createdAt'])
+        && data.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'message', 'createdAt'])
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid == request.auth.uid
+        && data.fromUid != data.toUid
+        && data.fromName is string && data.fromName.size() >= 2 && data.fromName.size() <= 28
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 240
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLocationShare(data) {
+      return data.keys().hasAll(['fromUid', 'fromName', 'toUid', 'label', 'x', 'z', 'createdAt'])
+        && data.keys().hasOnly(['fromUid', 'fromName', 'toUid', 'label', 'x', 'z', 'createdAt'])
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid == request.auth.uid
+        && data.fromName is string && data.fromName.size() >= 2 && data.fromName.size() <= 28
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 64
+        && data.x is number && data.x >= -400 && data.x <= 400
+        && data.z is number && data.z >= -400 && data.z <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCallSignal(data) {
+      return data.keys().hasAll(['callerUid', 'calleeUid', 'callerName', 'calleeName', 'callType', 'status', 'offerSdp', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['callerUid', 'calleeUid', 'callerName', 'calleeName', 'callType', 'status', 'offerSdp', 'answerSdp', 'createdAt', 'updatedAt'])
+        && isValidId(data.callerUid)
+        && isValidId(data.calleeUid)
+        && data.callerUid != data.calleeUid
+        && data.callerName is string && data.callerName.size() >= 2 && data.callerName.size() <= 28
+        && data.calleeName is string && data.calleeName.size() >= 2 && data.calleeName.size() <= 28
+        && data.callType in ['audio', 'video']
+        && data.status in ['ringing', 'accepted', 'declined', 'ended']
+        && data.offerSdp is string && data.offerSdp.size() >= 10 && data.offerSdp.size() <= 16000
+        && isOptionalString(data, 'answerSdp', 16000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIceCandidate(data) {
+      return data.keys().hasAll(['senderUid', 'candidateJson', 'createdAt'])
+        && data.keys().hasOnly(['senderUid', 'candidateJson', 'createdAt'])
+        && isValidId(data.senderUid)
+        && data.senderUid == request.auth.uid
+        && data.candidateJson is string && data.candidateJson.size() >= 2 && data.candidateJson.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
     function isValidSocialInvite(data) {
       return data.keys().hasAll(['fromUid', 'toUid', 'fromName', 'toName', 'kind', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'toName', 'kind', 'status', 'createdAt', 'updatedAt'])
@@ -203,7 +288,7 @@ service cloud.firestore {
         && data.fromUid != data.toUid
         && data.fromName is string && data.fromName.size() >= 2 && data.fromName.size() <= 28
         && data.toName is string && data.toName.size() >= 2 && data.toName.size() <= 28
-        && data.kind in ['friend', 'romance', 'marry']
+        && data.kind in ['friend', 'romance', 'marry', 'restaurant']
         && data.status in ['pending', 'accepted', 'declined', 'completed']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -227,17 +312,19 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Position, age, aging speed, needs, active outfit/vehicle sync
+          // Action: Position, age, aging speed, needs, illness/death tick, active pose/outfit/shoes/vehicle sync
           incoming().diff(existing()).affectedKeys().hasOnly([
             'x', 'y', 'z', 'yaw', 'ageYears', 'agingSpeed', 'needs',
-            'outfitColor', 'drivingVehicleId', 'updatedAt'
+            'illness', 'isDeceased', 'deathReason', 'poseAction', 'photoUrl',
+            'outfitColor', 'outfitStyle', 'shoeColor', 'shoeStyle', 'drivingVehicleId', 'updatedAt'
           ]) ||
-          // Action: Activity, work, education, shop, bank, business, or family update
+          // Action: Activity, work, education, shop, housing, lifeMode, bank, business, or inheritance/family update
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'money', 'bankSavings', 'educationLevel', 'jobId', 'businessName',
-            'businessLevel', 'investments', 'needs', 'inventory', 'properties',
-            'vehicles', 'drivingVehicleId', 'outfitColor', 'spouseUid', 'spouseName',
-            'updatedAt'
+            'name', 'ageYears', 'money', 'bankSavings', 'educationLevel', 'schoolType',
+            'housingType', 'lifeMode', 'illness', 'generation', 'isDeceased', 'deathReason',
+            'poseAction', 'photoUrl', 'jobId', 'businessName', 'businessLevel', 'investments',
+            'needs', 'inventory', 'properties', 'vehicles', 'drivingVehicleId',
+            'outfitColor', 'outfitStyle', 'shoeColor', 'shoeStyle', 'spouseUid', 'spouseName', 'updatedAt'
           ])
         );
       allow delete: if false;
@@ -299,7 +386,8 @@ service cloud.firestore {
           && incoming().ageYears >= existing().ageYears
           && incoming().diff(existing()).affectedKeys().hasOnly(['ageYears', 'updatedAt'])
           && exists(/databases/$(database)/documents/characters/$(uid));
-        allow delete: if false;
+        allow delete: if isOwner(uid) && isValidId(uid) && isValidId(childId)
+          && exists(/databases/$(database)/documents/characters/$(uid));
       }
     }
 
@@ -318,8 +406,8 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'x', 'y', 'z', 'yaw', 'speed', 'isJumping', 'ageYears',
-          'outfitColor', 'drivingVehicleId', 'isOnline', 'lastMessage',
+          'name', 'photoUrl', 'x', 'y', 'z', 'yaw', 'speed', 'isJumping', 'poseAction', 'ageYears',
+          'outfitColor', 'outfitStyle', 'shoeColor', 'shoeStyle', 'drivingVehicleId', 'isOnline', 'lastMessage',
           'lastMessageAt', 'updatedAt'
         ]);
       allow delete: if isOwner(uid) && isValidId(uid);
@@ -337,7 +425,103 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 4. Peer-to-Peer Multiplayer Social Invites
+    // 4. Peer-to-Peer Private Direct Messages
+    match /privateMessages/{msgId} {
+      allow get: if isVerifiedUser()
+        && isValidId(msgId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(msgId)
+        && isValidPrivateMessage(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/characters/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    // 5. Shared City Map Location Pins
+    match /locationShares/{shareId} {
+      allow get: if isVerifiedUser()
+        && isValidId(shareId)
+        && (existing().toUid == 'all' || existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (resource.data.toUid == 'all' || resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(shareId)
+        && isValidLocationShare(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/characters/$(request.auth.uid));
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(shareId) && existing().fromUid == request.auth.uid;
+    }
+
+    // 6. WebRTC Audio/Video Call Signaling & ICE Candidates
+    match /callSignals/{callId} {
+      allow get: if isVerifiedUser()
+        && isValidId(callId)
+        && (existing().callerUid == request.auth.uid || existing().calleeUid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (resource.data.callerUid == request.auth.uid || resource.data.calleeUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(callId)
+        && isValidCallSignal(incoming())
+        && incoming().callerUid == request.auth.uid
+        && incoming().status == 'ringing'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/presence/$(incoming().calleeUid));
+      allow update: if isVerifiedUser()
+        && isValidId(callId)
+        && isValidCallSignal(incoming())
+        && incoming().callerUid == existing().callerUid
+        && incoming().calleeUid == existing().calleeUid
+        && incoming().callerName == existing().callerName
+        && incoming().calleeName == existing().calleeName
+        && incoming().callType == existing().callType
+        && incoming().offerSdp == existing().offerSdp
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'answerSdp', 'updatedAt'])
+        && existing().status in ['ringing', 'accepted']
+        && (
+          (existing().status == 'ringing' && request.auth.uid == existing().calleeUid && incoming().status in ['accepted', 'declined', 'ended']) ||
+          (existing().status == 'ringing' && request.auth.uid == existing().callerUid && incoming().status == 'ended') ||
+          (existing().status == 'accepted' && (request.auth.uid == existing().callerUid || request.auth.uid == existing().calleeUid) && incoming().status == 'ended')
+        );
+      allow delete: if false;
+
+      match /candidates/{candId} {
+        allow get: if isVerifiedUser()
+          && isValidId(callId)
+          && isValidId(candId)
+          && exists(/databases/$(database)/documents/callSignals/$(callId))
+          && (
+            get(/databases/$(database)/documents/callSignals/$(callId)).data.callerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/callSignals/$(callId)).data.calleeUid == request.auth.uid
+          );
+        allow list: if isVerifiedUser()
+          && isValidId(callId)
+          && exists(/databases/$(database)/documents/callSignals/$(callId))
+          && (
+            get(/databases/$(database)/documents/callSignals/$(callId)).data.callerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/callSignals/$(callId)).data.calleeUid == request.auth.uid
+          );
+        allow create: if isVerifiedUser()
+          && isValidId(callId)
+          && isValidId(candId)
+          && isValidIceCandidate(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/callSignals/$(callId))
+          && (
+            get(/databases/$(database)/documents/callSignals/$(callId)).data.callerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/callSignals/$(callId)).data.calleeUid == request.auth.uid
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // 7. Peer-to-Peer Multiplayer Social Invites
     match /socialInvites/{inviteId} {
       allow get: if isVerifiedUser()
         && isValidId(inviteId)

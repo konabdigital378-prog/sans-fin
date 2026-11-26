@@ -7,7 +7,7 @@ import {
   CharacterRig,
   createCharacterRig,
 } from '../game/characterMesh.ts';
-import type { Gender, HairStyle, OutfitStyle } from '../shared/types.ts';
+import type { Gender, HairStyle, OutfitStyle, PoseAction, ShoeStyle } from '../shared/types.ts';
 
 interface CharacterPreview3DProps {
   name: string;
@@ -16,10 +16,13 @@ interface CharacterPreview3DProps {
   faceStyle: number;
   hairStyle: HairStyle;
   outfitStyle: OutfitStyle;
+  shoeStyle?: ShoeStyle;
+  shoeColor?: string;
   skinColor: string;
   hairColor: string;
   outfitColor: string;
   eyeColor: string;
+  poseAction?: PoseAction;
 }
 
 export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = (props) => {
@@ -65,13 +68,18 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = (props) => 
     camera.position.set(0, 1.35, 3.3);
     camera.lookAt(0, 0.9, 0);
 
-    const hemi = new THREE.HemisphereLight('#e0f2fe', '#334155', 0.9);
+    const hemi = new THREE.HemisphereLight('#fef3c7', '#475569', 0.88);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight('#fffbeb', 1.6);
-    key.position.set(2.5, 4, 3);
+    const key = new THREE.DirectionalLight('#fffbeb', 1.75);
+    key.position.set(2.4, 4.2, 3.2);
     scene.add(key);
+    const fill = new THREE.DirectionalLight('#bfdbfe', 0.65);
+    fill.position.set(-2.6, 2.2, 2.0);
+    scene.add(fill);
+    const rim = new THREE.DirectionalLight('#fde68a', 0.85);
+    rim.position.set(0.4, 3.0, -3.2);
+    scene.add(rim);
 
-    // Contact shadow canvas
     const sc = document.createElement('canvas');
     sc.width = 64;
     sc.height = 64;
@@ -91,20 +99,22 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = (props) => 
       faceStyle: p.faceStyle,
       hairStyle: p.hairStyle,
       outfitStyle: p.outfitStyle,
+      shoeStyle: p.shoeStyle,
+      shoeColor: p.shoeColor,
       skinColor: p.skinColor,
       hairColor: p.hairColor,
       outfitColor: p.outfitColor,
       eyeColor: p.eyeColor,
+      poseAction: p.poseAction,
       showNametag: false,
     });
     scene.add(rig.root);
 
-    // Pedestal disc
     const pedGeo = new THREE.CylinderGeometry(0.75, 0.85, 0.08, 28);
     const pedMat = new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      metalness: 0.5,
-      roughness: 0.35,
+      color: '#78350f',
+      metalness: 0.25,
+      roughness: 0.65,
     });
     const ped = new THREE.Mesh(pedGeo, pedMat);
     ped.position.y = -0.04;
@@ -144,14 +154,17 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = (props) => 
         faceStyle: cur.faceStyle,
         hairStyle: cur.hairStyle,
         outfitStyle: cur.outfitStyle,
+        shoeStyle: cur.shoeStyle,
+        shoeColor: cur.shoeColor,
         skinColor: cur.skinColor,
         hairColor: cur.hairColor,
         outfitColor: cur.outfitColor,
         eyeColor: cur.eyeColor,
       });
 
-      const previewSpeed = cur.ageYears < 4 ? 1.5 : 2.6;
-      animateCharacterRig(rig, dt, previewSpeed, false, cur.ageYears, elapsed);
+      const pose = cur.poseAction || 'auto';
+      const previewSpeed = pose === 'auto' ? (cur.ageYears < 4 ? 1.5 : 2.6) : 0;
+      animateCharacterRig(rig, dt, previewSpeed, false, cur.ageYears, elapsed, pose);
       rig.root.rotation.y = Math.sin(elapsed * 0.7) * 0.45;
 
       const camH = cur.ageYears < 4 ? 0.55 : cur.ageYears < 13 ? 0.8 : 1.05;
@@ -199,9 +212,9 @@ export const CharacterAvatarSvg: React.FC<{
       width={size}
       height={size}
       viewBox="0 0 64 64"
-      className="rounded-full bg-sky-900 border-2 border-sky-300 shrink-0"
+      className="rounded-full bg-amber-950 border-2 border-amber-300 shrink-0"
     >
-      <circle cx="32" cy="32" r="32" fill="#0c4a6e" />
+      <circle cx="32" cy="32" r="32" fill="#451a03" />
       <path d="M12 64 C14 48, 50 48, 52 64 Z" fill={outfitColor} />
       <circle cx="32" cy="30" r="14" fill={skinColor} />
       <path d="M17 26 C18 12, 46 12, 47 26 C42 20, 22 20, 17 26 Z" fill={effectiveHair} />

@@ -1,13 +1,26 @@
 import React, { useState } from 'react';
+import { Camera, Check, Copy, ExternalLink, Upload } from 'lucide-react';
+import firebaseConfig from '../../firebase-applet-config.json';
 import {
   EYE_PALETTE,
+  FAMILY_ORIGINS,
+  formatFcfa,
   HAIR_PALETTE,
   HAIR_STYLES,
   OUTFIT_PALETTE,
   OUTFIT_STYLES,
+  SHOE_PALETTE,
+  SHOE_STYLES,
   SKIN_PALETTE,
 } from '../shared/gameData.ts';
-import type { CharacterData, Gender, HairStyle, OutfitStyle } from '../shared/types.ts';
+import type {
+  CharacterData,
+  Gender,
+  HairStyle,
+  LifeMode,
+  OutfitStyle,
+  ShoeStyle,
+} from '../shared/types.ts';
 import { CharacterPreview3D } from './CharacterPreview3D.tsx';
 import {
   CHARACTER_STAGE_IMAGES,
@@ -19,15 +32,25 @@ import {
 
 interface TitleAuthScreenProps {
   authReady: boolean;
-  existingUser: { uid: string; label: string; email?: string | null } | null;
+  existingUser: {
+    uid: string;
+    label: string;
+    email?: string | null;
+    photoURL?: string | null;
+  } | null;
   hasCharacter: boolean;
   onGoogleSignIn: () => Promise<void>;
   onCreateCharacter: (payload: {
     name: string;
+    familyName: string;
+    lifeMode: LifeMode;
+    photoUrl: string | null;
     gender: Gender;
     faceStyle: number;
     hairStyle: HairStyle;
     outfitStyle: OutfitStyle;
+    shoeStyle: ShoeStyle;
+    shoeColor: string;
     skinColor: string;
     hairColor: string;
     outfitColor: string;
@@ -46,6 +69,40 @@ const PREVIEW_AGES: Array<{ label: string; age: number }> = [
   { label: 'Senior (60+)', age: 72 },
 ];
 
+async function compressProfilePhotoFile(file: File): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Impossible de lire le fichier image.'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Format d’image invalide.'));
+    image.src = dataUrl;
+  });
+
+  const size = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas indisponible.');
+
+  const side = Math.min(img.width, img.height);
+  const sx = (img.width - side) / 2;
+  const sy = (img.height - side) / 2;
+  ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+
+  let compressed = canvas.toDataURL('image/jpeg', 0.78);
+  if (compressed.length > 38000) {
+    compressed = canvas.toDataURL('image/jpeg', 0.55);
+  }
+  return compressed;
+}
+
 export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
   authReady,
   existingUser,
@@ -57,21 +114,32 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
 }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
 
   // Character customization state
   const [babyName, setBabyName] = useState('');
+  const [familyName, setFamilyName] = useState(FAMILY_ORIGINS[0].familyName);
+  const [lifeMode, setLifeMode] = useState<LifeMode>('eternal');
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [gender, setGender] = useState<Gender>('masculine');
   const [faceStyle, setFaceStyle] = useState(0);
   const [hairStyle, setHairStyle] = useState<HairStyle>('fade');
   const [outfitStyle, setOutfitStyle] = useState<OutfitStyle>('varsity');
+  const [shoeStyle, setShoeStyle] = useState<ShoeStyle>('sneakers');
+  const [shoeColor, setShoeColor] = useState(SHOE_PALETTE[1]);
   const [skinColor, setSkinColor] = useState(SKIN_PALETTE[3]);
   const [hairColor, setHairColor] = useState(HAIR_PALETTE[0]);
   const [outfitColor, setOutfitColor] = useState(OUTFIT_PALETTE[0]);
   const [eyeColor, setEyeColor] = useState(EYE_PALETTE[1]);
   const [previewAge, setPreviewAge] = useState(22);
 
+  const authorizedDomainsUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
+
   const handleGoogleLogin = async () => {
     setError('');
+    setUnauthorizedHost(null);
+    setCopiedDomain(false);
     setLoading(true);
     try {
       await onGoogleSignIn();
@@ -82,8 +150,10 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
       } else if (msg.includes('popup-blocked')) {
         setError('Autorisez les fenêtres pop-up pour vous connecter avec Google.');
       } else if (msg.includes('unauthorized-domain')) {
+        const host = window.location.hostname;
+        setUnauthorizedHost(host);
         setError(
-          `Domaine non autorisé (${window.location.hostname}) : ajoutez-le dans Firebase Console → Authentication → Domaines autorisés.`,
+          `Domaine non autorisé (${host}) : ajoutez-le dans Firebase Console → Authentication → Domaines autorisés.`,
         );
       } else if (msg.includes('network-request-failed')) {
         setError('Erreur réseau lors de la connexion Google. Vérifiez votre connexion Internet.');
@@ -92,6 +162,17 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCopyDomain = async () => {
+    if (!unauthorizedHost) return;
+    try {
+      await navigator.clipboard.writeText(unauthorizedHost);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 2500);
+    } catch {
+      // Clipboard blocked in some embedded contexts; user can still copy text directly
     }
   };
 
@@ -138,8 +219,8 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
         {!existingUser ? (
           <div className="max-w-md w-full rounded-2xl bg-slate-950/90 border border-sky-500/40 p-6 shadow-2xl space-y-4">
             <p className="text-sm text-slate-200 leading-relaxed">
-              Naissez bébé dans une ville 3D moderne, personnalisez votre style, grandissez à travers
-              tous les âges jusqu’à 500 ans et jouez en ligne en direct.{' '}
+              Inscrivez-vous avec Google, créez votre profil avec photo, explorez une ville 3D vivante
+              avec bus SOTRACO, aéroport, restaurant et jouez en ligne en direct.{' '}
               <span className="text-emerald-400 font-semibold">La mort n’existe pas.</span>
             </p>
 
@@ -194,8 +275,38 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
             </div>
 
             {error && (
-              <div className="rounded-lg bg-rose-950/80 border border-rose-500/60 px-3 py-2 text-xs text-rose-200">
-                {error}
+              <div className="rounded-xl bg-rose-950/85 border border-rose-500/70 px-3.5 py-2.5 text-xs text-rose-100 space-y-2">
+                <div>{error}</div>
+                {unauthorizedHost && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyDomain()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-rose-400/50 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                    >
+                      {copiedDomain ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Domaine copié</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copier le domaine</span>
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href={authorizedDomainsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 px-2.5 py-1 text-[11px] font-extrabold text-slate-950"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Ouvrir Firebase Auth</span>
+                    </a>
+                  </div>
+                )}
               </div>
             )}
 
@@ -216,7 +327,7 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
                   ? 'Initialisation du serveur...'
                   : loading
                   ? 'Connexion en cours...'
-                  : 'Jouer avec Google'}
+                  : 'S’inscrire / Jouer avec Google'}
               </span>
             </button>
 
@@ -226,8 +337,15 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
           </div>
         ) : !hasCharacter ? (
           <CharacterStudioCard
+            existingUser={existingUser}
             babyName={babyName}
             setBabyName={setBabyName}
+            familyName={familyName}
+            setFamilyName={setFamilyName}
+            lifeMode={lifeMode}
+            setLifeMode={setLifeMode}
+            photoUrl={photoUrl}
+            setPhotoUrl={setPhotoUrl}
             gender={gender}
             setGender={setGender}
             faceStyle={faceStyle}
@@ -236,6 +354,10 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
             setHairStyle={setHairStyle}
             outfitStyle={outfitStyle}
             setOutfitStyle={setOutfitStyle}
+            shoeStyle={shoeStyle}
+            setShoeStyle={setShoeStyle}
+            shoeColor={shoeColor}
+            setShoeColor={setShoeColor}
             skinColor={skinColor}
             setSkinColor={setSkinColor}
             hairColor={hairColor}
@@ -267,7 +389,7 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
       {/* Bottom Control Hint */}
       <div className="flex items-center justify-center pt-3">
         <div className="rounded-xl bg-slate-950/88 border border-slate-800 px-4 py-2 text-xs text-slate-300 tracking-wide">
-          ZQSD / WASD Déplacer · Souris Caméra · Espace Sauter · E Interagir · Shift Courir
+          ZQSD / WASD Déplacer · Souris Caméra · Espace Sauter / Décoller · E Interagir · Shift Courir
         </div>
       </div>
     </div>
@@ -275,8 +397,20 @@ export const TitleAuthScreen: React.FC<TitleAuthScreenProps> = ({
 };
 
 interface CharacterStudioCardProps {
+  existingUser: {
+    uid: string;
+    label: string;
+    email?: string | null;
+    photoURL?: string | null;
+  };
   babyName: string;
   setBabyName: (v: string) => void;
+  familyName: string;
+  setFamilyName: (v: string) => void;
+  lifeMode: LifeMode;
+  setLifeMode: (m: LifeMode) => void;
+  photoUrl: string | null;
+  setPhotoUrl: (url: string | null) => void;
   gender: Gender;
   setGender: (g: Gender) => void;
   faceStyle: number;
@@ -285,6 +419,10 @@ interface CharacterStudioCardProps {
   setHairStyle: (h: HairStyle) => void;
   outfitStyle: OutfitStyle;
   setOutfitStyle: (o: OutfitStyle) => void;
+  shoeStyle: ShoeStyle;
+  setShoeStyle: (s: ShoeStyle) => void;
+  shoeColor: string;
+  setShoeColor: (c: string) => void;
   skinColor: string;
   setSkinColor: (v: string) => void;
   hairColor: string;
@@ -299,8 +437,15 @@ interface CharacterStudioCardProps {
 }
 
 const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
+  existingUser,
   babyName,
   setBabyName,
+  familyName,
+  setFamilyName,
+  lifeMode,
+  setLifeMode,
+  photoUrl,
+  setPhotoUrl,
   gender,
   setGender,
   faceStyle,
@@ -309,6 +454,10 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
   setHairStyle,
   outfitStyle,
   setOutfitStyle,
+  shoeStyle,
+  setShoeStyle,
+  shoeColor,
+  setShoeColor,
   skinColor,
   setSkinColor,
   hairColor,
@@ -323,12 +472,29 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
 }) => {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [previewView, setPreviewView] = useState<'hd' | '3d'>('hd');
+  const [previewView, setPreviewView] = useState<'hd' | '3d'>('3d');
+
+  const handlePhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    try {
+      const compressed = await compressProfilePhotoFile(file);
+      setPhotoUrl(compressed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur de traitement de la photo.');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (babyName.trim().length < 2) {
-      setError('Entrez un prénom d’au moins 2 lettres.');
+      setError('Entrez votre prénom ou nom complet (au moins 2 lettres).');
+      return;
+    }
+    const finalPhoto = photoUrl || existingUser.photoURL || null;
+    if (!finalPhoto) {
+      setError('Veuillez uploader votre photo de profil pour que les autres joueurs vous reconnaissent.');
       return;
     }
     setError('');
@@ -336,10 +502,15 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
     try {
       await onCreateCharacter({
         name: babyName.trim(),
+        familyName,
+        lifeMode,
+        photoUrl: finalPhoto,
         gender,
         faceStyle,
         hairStyle,
         outfitStyle,
+        shoeStyle,
+        shoeColor,
         skinColor,
         hairColor,
         outfitColor,
@@ -353,11 +524,12 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
   };
 
   const stageImgUrl = getCharacterPortraitUrl(previewAge, gender);
+  const effectivePreviewPhoto = photoUrl || existingUser.photoURL || null;
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="w-full max-w-4xl rounded-2xl bg-slate-950/92 border border-sky-400/50 p-5 shadow-2xl grid grid-cols-1 md:grid-cols-[260px_1fr] gap-5"
+      className="w-full max-w-5xl rounded-2xl bg-slate-950/92 border border-sky-400/50 p-5 shadow-2xl grid grid-cols-1 md:grid-cols-[260px_1fr] gap-5 max-h-[82vh] overflow-y-auto"
     >
       {/* Left: Live 3D / Photorealistic Character Preview & Age Stage Switcher */}
       <div className="flex flex-col justify-between rounded-xl bg-gradient-to-b from-sky-600/35 via-sky-900/40 to-slate-900 border border-sky-400/30 p-3">
@@ -368,15 +540,6 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
           <div className="flex rounded-lg bg-slate-900/90 border border-slate-700 p-0.5 text-[10px] font-bold">
             <button
               type="button"
-              onClick={() => setPreviewView('hd')}
-              className={`px-2 py-0.5 rounded cursor-pointer ${
-                previewView === 'hd' ? 'bg-sky-500 text-slate-950' : 'text-slate-300'
-              }`}
-            >
-              Image HD
-            </button>
-            <button
-              type="button"
               onClick={() => setPreviewView('3d')}
               className={`px-2 py-0.5 rounded cursor-pointer ${
                 previewView === '3d' ? 'bg-sky-500 text-slate-950' : 'text-slate-300'
@@ -384,10 +547,19 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
             >
               3D Live
             </button>
+            <button
+              type="button"
+              onClick={() => setPreviewView('hd')}
+              className={`px-2 py-0.5 rounded cursor-pointer ${
+                previewView === 'hd' ? 'bg-sky-500 text-slate-950' : 'text-slate-300'
+              }`}
+            >
+              Image HD
+            </button>
           </div>
         </div>
 
-        <div className="h-[250px] w-full my-2 rounded-xl overflow-hidden bg-sky-950/50 border border-sky-400/20">
+        <div className="h-[245px] w-full my-2 rounded-xl overflow-hidden bg-sky-950/50 border border-sky-400/20">
           {previewView === 'hd' ? (
             <img
               src={stageImgUrl}
@@ -403,6 +575,8 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
               faceStyle={faceStyle}
               hairStyle={hairStyle}
               outfitStyle={outfitStyle}
+              shoeStyle={shoeStyle}
+              shoeColor={shoeColor}
               skinColor={skinColor}
               hairColor={hairColor}
               outfitColor={outfitColor}
@@ -432,24 +606,24 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
             ))}
           </div>
           <p className="text-[10px] text-center text-pink-300 pt-0.5">
-            Votre vie commence toujours à 0 an (Bébé) !
+            Votre vie commence à 0 an (Bébé) avec votre photo !
           </p>
         </div>
       </div>
 
       {/* Right: Customization Studio Controls */}
-      <div className="space-y-3.5">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div>
-            <h2 className="text-lg font-extrabold text-white">Personnalisez votre personnage</h2>
+            <h2 className="text-lg font-extrabold text-white">Profil & Apparence</h2>
             <p className="text-xs text-slate-400">
-              Choisissez votre style avant de naître dans la ville éternelle.
+              Votre photo s’affichera au-dessus de votre tête quand un joueur s’approche !
             </p>
           </div>
           <div className="flex gap-1.5">
             {([
-              ['masculine', 'Garçon', 'bg-sky-500 border-sky-300'],
-              ['feminine', 'Fille', 'bg-pink-500 border-pink-300'],
+              ['masculine', 'Homme / Garçon', 'bg-sky-500 border-sky-300'],
+              ['feminine', 'Femme / Fille', 'bg-pink-500 border-pink-300'],
               ['neutral', 'Neutre', 'bg-violet-500 border-violet-300'],
             ] as const).map(([val, label, activeCls]) => (
               <button
@@ -484,24 +658,119 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
           </div>
         )}
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-300 mb-1">Prénom</label>
-          <input
-            type="text"
-            required
-            minLength={2}
-            maxLength={28}
-            value={babyName}
-            onChange={(e) => setBabyName(e.target.value)}
-            placeholder="ex: Lucas, Emma, Camille..."
-            className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-sky-400"
-          />
+        {/* Name & Profile Photo Upload */}
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-center">
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
+              Nom & Prénom du joueur *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={28}
+              value={babyName}
+              onChange={(e) => setBabyName(e.target.value)}
+              placeholder="ex: Moussa, Aminata, Lucas..."
+              className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-sky-400"
+            />
+          </div>
+
+          <div className="flex items-center gap-2.5 rounded-xl bg-slate-900 border border-slate-700 p-2">
+            {effectivePreviewPhoto ? (
+              <img
+                src={effectivePreviewPhoto}
+                alt="Photo de profil"
+                referrerPolicy="no-referrer"
+                className="w-11 h-11 rounded-full object-cover border-2 border-emerald-400 shrink-0"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-full bg-slate-800 border border-dashed border-sky-400 flex items-center justify-center text-sky-300 shrink-0">
+                <Camera className="w-5 h-5" />
+              </div>
+            )}
+            <div className="space-y-1">
+              <label className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-2.5 py-1 text-[11px] cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>{photoUrl ? 'Changer photo' : 'Uploader photo *'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoFile}
+                  className="hidden"
+                />
+              </label>
+              <div className="text-[10px] text-slate-400">
+                {photoUrl
+                  ? 'Photo prête (visible en 3D)'
+                  : existingUser.photoURL
+                  ? 'Photo Google détectée (ou uploadez)'
+                  : 'Requis pour parler en direct'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Origine familiale & Mode de vie */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <span className="block text-xs font-semibold text-slate-300 mb-1">
+              Famille d’origine
+            </span>
+            <div className="grid grid-cols-2 gap-1">
+              {FAMILY_ORIGINS.map((fam) => (
+                <button
+                  key={fam.familyName}
+                  type="button"
+                  onClick={() => setFamilyName(fam.familyName)}
+                  className={`rounded-lg px-2 py-1 text-left text-[11px] border cursor-pointer ${
+                    familyName === fam.familyName
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-200 font-bold'
+                      : 'bg-slate-900 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <div className="truncate">{fam.familyName}</div>
+                  <div className="text-[9px] text-slate-400 tabular-nums">
+                    {formatFcfa(fam.starterMoney)}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-xs font-semibold text-slate-300 mb-1">Mode de vie</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setLifeMode('eternal')}
+                className={`rounded-lg py-2 px-2 text-xs font-bold border cursor-pointer ${
+                  lifeMode === 'eternal'
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                    : 'bg-slate-900 text-slate-300 border-slate-700'
+                }`}
+              >
+                Vie Éternelle
+              </button>
+              <button
+                type="button"
+                onClick={() => setLifeMode('mortal')}
+                className={`rounded-lg py-2 px-2 text-xs font-bold border cursor-pointer ${
+                  lifeMode === 'mortal'
+                    ? 'bg-amber-500 text-slate-950 border-amber-300'
+                    : 'bg-slate-900 text-slate-300 border-slate-700'
+                }`}
+              >
+                Mortel + Héritage
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Visage & Coiffure */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <span className="block text-xs font-semibold text-slate-300 mb-1.5">Visage</span>
+            <span className="block text-xs font-semibold text-slate-300 mb-1">Visage</span>
             <div className="flex gap-1.5">
               {[0, 1, 2, 3, 4].map((f) => (
                 <button
@@ -521,7 +790,7 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-slate-300 mb-1.5">Coiffure</span>
+            <span className="block text-xs font-semibold text-slate-300 mb-1">Coiffure</span>
             <div className="grid grid-cols-3 gap-1">
               {HAIR_STYLES.map((hs) => (
                 <button
@@ -543,46 +812,85 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
 
         {/* Couleur de peau, cheveux & yeux */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <ColorRow label="Couleur de peau" colors={SKIN_PALETTE} value={skinColor} onChange={setSkinColor} />
+          <ColorRow label="Peau" colors={SKIN_PALETTE} value={skinColor} onChange={setSkinColor} />
           <ColorRow label="Cheveux" colors={HAIR_PALETTE} value={hairColor} onChange={setHairColor} />
           <ColorRow label="Yeux" colors={EYE_PALETTE} value={eyeColor} onChange={setEyeColor} />
         </div>
 
-        {/* Vêtements */}
-        <div className="space-y-1.5">
-          <span className="block text-xs font-semibold text-slate-300">Vêtements (style & couleur)</span>
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-            {OUTFIT_STYLES.map((os) => (
-              <button
-                key={os.id}
-                type="button"
-                onClick={() => {
-                  setOutfitStyle(os.id);
-                  setOutfitColor(os.defaultColor);
-                }}
-                className={`rounded-lg py-1.5 px-2 text-[11px] font-semibold border cursor-pointer ${
-                  outfitStyle === os.id
-                    ? 'bg-sky-500 text-slate-950 border-sky-300'
-                    : 'bg-slate-900 text-slate-300 border-slate-700'
-                }`}
-              >
-                {os.label}
-              </button>
-            ))}
+        {/* Vêtements & Chaussures */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <span className="block text-xs font-semibold text-slate-300">Tenue</span>
+            <div className="grid grid-cols-4 gap-1">
+              {OUTFIT_STYLES.map((os) => (
+                <button
+                  key={os.id}
+                  type="button"
+                  onClick={() => {
+                    setOutfitStyle(os.id);
+                    setOutfitColor(os.defaultColor);
+                  }}
+                  className={`rounded-lg py-1 px-1 text-[10px] font-semibold border cursor-pointer truncate ${
+                    outfitStyle === os.id
+                      ? 'bg-sky-500 text-slate-950 border-sky-300'
+                      : 'bg-slate-900 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  {os.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {OUTFIT_PALETTE.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setOutfitColor(c)}
+                  aria-label={`Couleur tenue ${c}`}
+                  className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
+                    outfitColor === c ? 'border-white scale-110' : 'border-slate-700'
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {OUTFIT_PALETTE.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setOutfitColor(c)}
-                aria-label={`Couleur tenue ${c}`}
-                className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
-                  outfitColor === c ? 'border-white scale-110' : 'border-slate-700'
-                }`}
-                style={{ backgroundColor: c }}
-              />
-            ))}
+
+          <div className="space-y-1.5">
+            <span className="block text-xs font-semibold text-slate-300">Chaussures</span>
+            <div className="grid grid-cols-2 gap-1">
+              {SHOE_STYLES.map((sh) => (
+                <button
+                  key={sh.id}
+                  type="button"
+                  onClick={() => {
+                    setShoeStyle(sh.id);
+                    setShoeColor(sh.defaultColor);
+                  }}
+                  className={`rounded-lg py-1 px-1.5 text-[10px] font-semibold border cursor-pointer ${
+                    shoeStyle === sh.id
+                      ? 'bg-pink-500 text-white border-pink-300'
+                      : 'bg-slate-900 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  {sh.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {SHOE_PALETTE.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setShoeColor(c)}
+                  aria-label={`Couleur chaussures ${c}`}
+                  className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
+                    shoeColor === c ? 'border-white scale-110' : 'border-slate-700'
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
           </div>
         </div>
 
@@ -591,7 +899,7 @@ const CharacterStudioCard: React.FC<CharacterStudioCardProps> = ({
           disabled={submitting}
           className="w-full rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-extrabold py-3 text-sm shadow-lg transition cursor-pointer"
         >
-          {submitting ? 'Naissance en cours...' : '✓ Valider & Naître dans la ville'}
+          {submitting ? 'Naissance en cours...' : '✓ Valider mon profil & Entrer dans la ville'}
         </button>
       </div>
     </form>
@@ -613,7 +921,7 @@ const ColorRow: React.FC<{
           type="button"
           onClick={() => onChange(c)}
           aria-label={`${label} ${c}`}
-          className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
+          className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
             value === c ? 'border-white scale-110' : 'border-slate-700'
           }`}
           style={{ backgroundColor: c }}
